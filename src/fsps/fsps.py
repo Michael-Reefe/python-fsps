@@ -37,25 +37,20 @@ class StellarPopulation(object):
         If ``True``, output wavelengths in air (rather than vac). Can only be
         changed during initialization.
 
+    :param cloudy_dust: (default: False)
+        Switch to include dust in the Cloudy tables. Can only be changed during
+        initialization.
+
     :param zcontinuous: (default: 0)
         Flag specifying how interpolation in metallicity of the simple stellar
         populations (SSPs) is performed before computing composite stellar
         population (CSP) models:
 
-        * 0: No interpolation, use the metallicity index specified by ``zmet``.
-        * 1: The SSPs are interpolated to the value of ``logzsol`` before the
-          spectra and magnitudes are computed, and the value of ``zmet`` is
-          ignored.
-        * 2: The SSPs are convolved with a metallicity distribution function
-          specified by the ``logzsol`` and ``pmetals`` parameters. The value of
-          ``zmet`` is ignored.
-        * 3: Use all available SSP metallicities when computing the composite
-          model, for use exclusively with tabular SFHs where the metallicity
-          evolution as function of age is given (see `set_tabular_sfh()`).  The
-          values of ``zmet`` and ``logzsol`` are ignored.  Furthermore
-          ``add_neb_emission`` must be set to False.
-
-        Can only be changed during initialization.
+        * 0: No interpolation, use the metallicity index specified by ``zmet``
+          (and ``afeindx``).
+        * 1: The SSPs are interpolated to the value of ``logzsol`` and ``afe``
+          before the spectra and magnitudes are computed, and the values of
+          ``zmet`` and ``afeindx`` are ignored.
 
     :param add_agb_dust_model: (default: True)
         Switch to turn on/off the AGB circumstellar dust model presented in
@@ -110,9 +105,6 @@ class StellarPopulation(object):
         spread function. See the ``set_lsf()`` method for details.  Only takes
         effect if ``smooth_velocity`` is True.
 
-    :param cloudy_dust: (default: False)
-        Switch to include dust in the Cloudy tables.
-
     :param agb_dust: (default: 1.0)
         Scales the circumstellar AGB dust emission.
 
@@ -124,23 +116,23 @@ class StellarPopulation(object):
         * 2: Villaume, Conroy, Johnson 2015 normalization
 
     :param dell: (default: 0.0)
-        Shift in :math:`\log L_\mathrm{bol}` of the TP-AGB isochrones. Note
-        that the meaning of this parameter and the one below has changed to
-        reflect the updated calibrations presented in Conroy & Gunn (2009).
-        That is, these parameters now refer to a modification about the
-        calibrations presented in that paper.  Only has effect if
-        ``tpagb_norm_type=1``.
+        Shift in :math:`\log L_\mathrm{bol}` of the TP-AGB isochrones for Padova
+        models. Note that the meaning of this parameter and the one below
+        has changed to reflect the updated calibrations presented in Conroy &
+        Gunn (2009). That is, these parameters now refer to a modification about
+        the calibrations presented in that paper.  Only has effect if
+        ``tpagb_norm_type=1`` and the PDVA isochrones are used.
 
     :param delt: (default: 0.0)
-        Shift in :math:`\log T_\mathrm{eff}` of the TP-AGB isochrones.  Only
-        has effect if ``tpagb_norm_type=1``.
+        Shift in :math:`\log T_\mathrm{eff}` of the TP-AGB isochrones for Padova
+        models.  Only has effect if ``tpagb_norm_type=1`` and the PDVA
+        isochrones are used.
 
     :param redgb: (default: 1.0)
-        Modify weight given to RGB.  Only available with BaSTI isochrone set.
+        Modify weight given to RGB.  Does not have effect for the Padova isochrones.
 
     :param agb: (default: 1.0)
-        Modify weight given to TP-AGB.  This only has effect for FSPS v3.1 or
-        higher.
+        Modify weight given to TP-AGB (for all isochrones with a TP-AGB phase).
 
     :param fcstar: (default: 1.0)
         Fraction of stars that the Padova isochrones identify as Carbon stars
@@ -179,13 +171,24 @@ class StellarPopulation(object):
         (Z/Z_\odot)`.  Only used if ``zcontinuous > 0``.
 
     :param pmetals: (default: 2.0)
-       The power for the metallicty distribution function.  The MDF is given by
-       :math:`(Z \, e^{-Z})^{\mathrm{pmetals}}` where :math:`Z =
-       z/(z_\odot \, 10^{\mathrm{logzsol}})` and z is the metallicity in
-       linear units (i.e., :math:`z_\odot = 0.019`).  Using a negative value
-       will result in smoothing of the SSPs by a three-point triangular kernel
-       before linear interpolation (in :math:`\log Z`) to the requested
-       metallicity. Only used if ``zcontinuous = 2``.
+        The power for the metallicty distribution function.  The MDF is given by
+        :math:`(Z \, e^{-Z})^{\mathrm{pmetals}}` where :math:`Z =
+        z/(z_\odot \, 10^{\mathrm{logzsol}})` and z is the metallicity in
+        linear units (i.e., :math:`z_\odot = 0.019`).  Using a negative value
+        will result in smoothing of the SSPs by a three-point triangular kernel
+        before linear interpolation (in :math:`\log Z`) to the requested
+        metallicity. Only used if ``zcontinuous = 2``.
+
+    :param afeindx: (default: 1)
+        The alpha enhancement specified as integer ranging from 1 to nafe. If
+        ``zcontinuous > 0`` then this parameter is ignored. Only takes effect if
+        (python-)FSPS was compiled with AFE_FLAG=1 and uses the MIST isochrones
+        and C3K spectra.
+
+    :param afe: (default: 0.0)
+        The value of [alpha/Fe] for the spectra and isochrones.  Only takes
+        effect if (python-)FSPS was compiled with AFE_FLAG=1 and uses the MIST
+        isochrones.  Generally should be -0.2 < afe < 0.6
 
     :param imf_type: (default: 2)
         Common variable defining the IMF type:
@@ -237,6 +240,10 @@ class StellarPopulation(object):
     :param use_wr_spectra: (default: 1)
         Turn on/off the WR spectral library.  If off (0), will use the main
         default library instead
+
+    :param use_lw_tpagb: (default: 1)
+        Turn on/off the use of the Lancon & Wood (2002) O-type TP-AGB library.
+        If off (0), will use the main default library instead.
 
     :param logt_wmb_hot: (default: 0.0)
         Use the Eldridge (2017) WMBasic hot star library above this value of
@@ -458,7 +465,13 @@ class StellarPopulation(object):
     """
 
     def __init__(
-        self, compute_vega_mags=False, vactoair_flag=False, zcontinuous=0, isoc_mod_itp=False, **kwargs
+        self,
+        compute_vega_mags=False,
+        vactoair_flag=False,
+        zcontinuous=0,
+        cloudy_dust=False,
+        isoc_mod_itp=False,
+        **kwargs,
     ):
         # Set up the parameters to their default values.
         self.params = ParameterSet(
@@ -473,7 +486,6 @@ class StellarPopulation(object):
             nebemlineinspec=True,
             smooth_velocity=True,
             smooth_lsf=False,
-            cloudy_dust=False,
             agb_dust=1.0,
             tpagb_norm_type=2,
             dell=0.0,
@@ -489,6 +501,8 @@ class StellarPopulation(object):
             zmet=1,
             logzsol=0.0,
             pmetals=2.0,
+            afeindx=1,
+            afe=0.0,
             imf_type=2,
             imf_upper_limit=120,
             imf_lower_limit=0.08,
@@ -499,6 +513,7 @@ class StellarPopulation(object):
             mdave=0.5,
             evtype=-1,
             use_wr_spectra=1,
+            use_lw_tpagb=1,  # modhb: keep Lancon & Wood TP-AGB spectra (upstream default 0)
             logt_wmb_hot=0.0,
             add_xrb_emission=0,
             masscut=150.0,
@@ -554,11 +569,12 @@ class StellarPopulation(object):
         # Before the first time we interact with the FSPS driver, we need to
         # run the ``setup`` method.
         if not driver.is_setup:
-            driver.setup(compute_vega_mags, vactoair_flag)
+            driver.setup(compute_vega_mags, vactoair_flag, cloudy_dust)
         else:
-            cvms, vtaflag = driver.get_setup_vars()
+            cvms, vtaflag, cd_flag = driver.get_setup_vars()
             assert compute_vega_mags == bool(cvms)
             assert vactoair_flag == bool(vtaflag)
+            assert cloudy_dust == bool(cd_flag)
         self._zcontinuous = zcontinuous
         self._isoc_mod_itp = isoc_mod_itp
         # Caching.
@@ -587,6 +603,7 @@ class StellarPopulation(object):
 
     def _compute_csp(self):
         self._update_params()
+        assert self._zcontinuous < 2, "Cannot use MDF with afe enhancement"
 
         NSPEC = driver.get_nspec()
         NTFULL = driver.get_ntfull()
@@ -727,7 +744,7 @@ class StellarPopulation(object):
         else:
             return mags
 
-    def _ztinterp(self, zpos, tpos, peraa=False):
+    def _ztinterp(self, zpos, apos, tpos, peraa=False):
         r"""
         Return an SSP spectrum, mass, and luminosity interpolated to a target
         metallicity and age.  This effectively wraps the ZTINTERP subroutine.
@@ -736,6 +753,9 @@ class StellarPopulation(object):
 
         :param zpos:
             The metallicity, in units of :math:`\log(Z/Z_\odot)`
+
+        :param apos:
+            The alpha-enhancement, in units of :math:`[\alpha/Fe]`
 
         :param tpos:
             The desired age, in Gyr.
@@ -753,13 +773,14 @@ class StellarPopulation(object):
         :returns lbol:
             The bolometric luminosity of the returned SSP.
         """
+        raise NotImplementedError("Bindings disabled for afe enhancement")
         if self.params.dirtiness == 2:
             self._update_params()
 
         NSPEC = driver.get_nspec()
         spec, mass, lbol = np.zeros(NSPEC), np.zeros(1), np.zeros(1)
         logt_yrs = np.log10(tpos * 1e9)
-        driver.interp_ssp(zpos, logt_yrs, spec, mass, lbol)
+        driver.interp_ssp(zpos, apos, logt_yrs, spec, mass, lbol)
 
         if peraa:
             wavegrid = self.wavelengths
@@ -771,6 +792,7 @@ class StellarPopulation(object):
     def _all_ssp_spec(self, update=True, peraa=False):
         r"""
         Return the contents of the ssp_spec_zz array.
+        If N_AFE=1, this last dimension is squeezed out.
 
         :param update: (default: True)
             If True, forces an update of the SSPs if the ssp parameters have
@@ -782,14 +804,16 @@ class StellarPopulation(object):
             :math:`L_\odot/\mathrm{Hz}`
 
         :returns spec:
-            The spectra of the SSPs, having shape (nspec, ntfull, nz).
+            The spectra of the SSPs, having shape (nspec, ntfull, nz [, nafe]).
 
         :returns mass:
-            The mass of the SSPs, having shape (ntfull, nz).
+            The mass of the SSPs, having shape (ntfull, nz [, nafe]).
 
         :returns lbol:
-            The bolometric luminosity of the SSPs, having shape (ntfull, nz).
+            The bolometric luminosity of the SSPs, having shape (ntfull, nz [, nafe]).
         """
+
+        # raise NotImplementedError("Bindings disabled for afe")
 
         if (self.params.dirtiness == 2) and update:
             self._update_params()
@@ -797,27 +821,36 @@ class StellarPopulation(object):
         NSPEC = driver.get_nspec()
         NTFULL = driver.get_ntfull()
         NZ = driver.get_nz()
+        NAFE = driver.get_nafe()
 
         if self._isoc_mod_itp:
+            # shape (NSPEC, NTFULL, NZ, NAFE, NFBHB, NSBSS, NDELL, NDELT)
             NFBHB = driver.get_nfbhb()
             NSBSS = driver.get_nsbss()
             NDELL = driver.get_ndell()
             NDELT = driver.get_ndelt()
-            spec = np.zeros([NSPEC, NTFULL, NZ, NFBHB, NSBSS, NDELL, NDELT], order="F")
-            mass = np.zeros([NTFULL, NZ, NFBHB, NSBSS, NDELL, NDELT], order="F")
-            lbol = np.zeros([NTFULL, NZ, NFBHB, NSBSS, NDELL, NDELT], order="F")
+            extra = [NFBHB, NSBSS, NDELL, NDELT]
+            spec = np.zeros([NSPEC, NTFULL, NZ, NAFE] + extra, order="F")
+            mass = np.zeros([NTFULL, NZ, NAFE] + extra, order="F")
+            lbol = np.zeros([NTFULL, NZ, NAFE] + extra, order="F")
             driver.get_ssp_spec_f(spec, mass, lbol)
 
         else:
-            spec = np.zeros([NSPEC, NTFULL, NZ], order="F")
-            mass = np.zeros([NTFULL, NZ], order="F")
-            lbol = np.zeros([NTFULL, NZ], order="F")
+            spec = np.zeros([NSPEC, NTFULL, NZ, NAFE], order="F")
+            mass = np.zeros([NTFULL, NZ, NAFE], order="F")
+            lbol = np.zeros([NTFULL, NZ, NAFE], order="F")
             driver.get_ssp_spec(spec, mass, lbol)
 
         if peraa:
             wavegrid = self.wavelengths
             factor = 3e18 / wavegrid**2
-            spec *= factor[:, None, None]
+            spec *= factor.reshape((-1,) + (1,) * (spec.ndim - 1))
+
+        if NAFE == 1:
+            # squeeze out the [a/Fe] axis (axis 3 of spec, axis 2 of mass/lbol)
+            spec = spec.squeeze(axis=3)
+            mass = mass.squeeze(axis=2)
+            lbol = lbol.squeeze(axis=2)
 
         return spec, mass, lbol
 
@@ -853,7 +886,7 @@ class StellarPopulation(object):
         driver.get_ssp_weights(weights)
         return weights
 
-    def _get_stellar_spectrum(
+    def _get_stellar_spectrum(  # noqa: PLR0917
         self,
         mact,
         logt,
@@ -1154,6 +1187,12 @@ class StellarPopulation(object):
         return self._solar_metallicity
 
     @property
+    def n_afe(self):
+        r"""The number of [a/Fe] gridpoints."""
+        nafe = driver.get_nafe()
+        return nafe
+
+    @property
     def ssp_ages(self):
         r"""The age grid of the SSPs, in log(years), used by FSPS."""
         if self._ssp_ages is None:
@@ -1326,6 +1365,7 @@ class ParameterSet(object):
         "fcstar",
         "evtype",
         "use_wr_spectra",
+        "use_lw_tpagb",
         "logt_wmb_hot",
         "add_xrb_emission",
         "frac_xrb",
@@ -1342,9 +1382,9 @@ class ParameterSet(object):
         "add_dust_emission",
         "add_neb_emission",
         "add_neb_continuum",
-        "cloudy_dust",
         "add_igm_absorption",
         "zmet",
+        "afeindx",
         "sfh",
         "wgp1",
         "wgp2",
@@ -1358,6 +1398,7 @@ class ParameterSet(object):
         "dust2",
         "dust3",
         "logzsol",
+        "afe",
         "zred",
         "pmetals",
         "dust_clumps",
@@ -1404,17 +1445,22 @@ class ParameterSet(object):
         NZ = driver.get_nz()
         assert self._params["zmet"] in range(
             1, NZ + 1
-        ), "zmet={0} out of range [1, {1}]".format(self._params["zmet"], NZ)
+        ), f"zmet={self._params['zmet']} out of range [1, {NZ}]"
+        NAFE = driver.get_nafe()
+        assert self._params["afeindx"] in range(
+            1, NAFE + 1
+        ), f"afeindx={self._params['afeindx']} out of range [1, {NAFE}]"
         assert self._params["dust_type"] in range(
             7
-        ), "dust_type={0} out of range [0, 6]".format(self._params["dust_type"])
+        ), f"dust_type={self._params['dust_type']} out of range [0, 6]"
         assert self._params["imf_type"] in range(
             6
-        ), "imf_type={0} out of range [0, 5]".format(self._params["imf_type"])
+        ), f"imf_type={self._params['imf_type']} out of range [0, 5]"
         assert (self._params["tage"] <= 0) | (
             self._params["tage"] > self._params["sf_start"]
-        ), "sf_start={0} is greater than tage={1}".format(
-            self._params["sf_start"], self._params["tage"]
+        ), (
+            f"sf_start={self._params['sf_start']} is greater than "
+            f"tage={self._params['tage']}"
         )
         assert (
             self._params["const"] + self._params["fburst"]

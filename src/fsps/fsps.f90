@@ -14,30 +14,32 @@ module driver
   integer :: is_setup=0
 
   !f2py intent(hide) has_ssp
-  integer, dimension(nz) :: has_ssp=0
+  integer, dimension(nz,nafe) :: has_ssp=0
 
   !f2py intent(hide) has_ssp_age
-  integer, dimension(nz,nt) :: has_ssp_age=0
+  integer, dimension(nz,nafe,nt) :: has_ssp_age=0
 
   !f2py intent(hide) has_ssp_f
-  integer, dimension(nz,nfbhb,nsbss,ndell,ndelt) :: has_ssp_f=0
+  integer, dimension(nz,nafe,nfbhb,nsbss,ndell,ndelt) :: has_ssp_f=0
 
   !f2py intent(hide) has_ssp_age_f
-  integer, dimension(nz,nfbhb,nsbss,ndell,ndelt,nt) :: has_ssp_age_f=0
+  integer, dimension(nz,nafe,nfbhb,nsbss,ndell,ndelt,nt) :: has_ssp_age_f=0
 
 contains
 
-  subroutine setup(compute_vega_mags0, vactoair_flag0)
+  subroutine setup(compute_vega_mags0, vactoair_flag0, cloudy_dust0)
 
     ! Load all the data files/templates into memory.
 
     implicit none
 
-    integer, intent(in) :: compute_vega_mags0, vactoair_flag0
+    integer, intent(in) :: compute_vega_mags0, vactoair_flag0, cloudy_dust0
 
 
     compute_vega_mags = compute_vega_mags0
     vactoair_flag = vactoair_flag0
+    cloudy_dust = cloudy_dust0
+
     call sps_setup(-1)
     is_setup = 1
 
@@ -50,7 +52,7 @@ contains
                             imf1,imf2,imf3,vdmc,mdave,dell,&
                             delt,sbss,fbhb,pagb,add_stellar_remnants0,&
                             tpagb_norm_type0,add_agb_dust_model0,agb_dust,&
-                            redgb,agb,masscut,fcstar,evtype,use_wr_spectra0,&
+                            redgb,agb,masscut,fcstar,evtype,use_wr_spectra0,use_lw_tpagb0,&
                             logt_wmb_hot0,add_xrb_emission0,frac_xrb,bhbcomp,&
                             smooth_lsf0)
 
@@ -59,7 +61,7 @@ contains
     implicit none
 
     integer, intent(in) :: imf_type0,add_stellar_remnants0,tpagb_norm_type0,&
-                           add_agb_dust_model0,use_wr_spectra0,add_xrb_emission0,smooth_lsf0
+                           add_agb_dust_model0,use_wr_spectra0,use_lw_tpagb0,add_xrb_emission0,smooth_lsf0
     double precision, intent(in) :: imf_upper_limit0, imf_lower_limit0,&
                                     imf1,imf2,imf3,vdmc,mdave,dell,&
                                     delt,sbss,fbhb,pagb,agb_dust,&
@@ -73,6 +75,7 @@ contains
     tpagb_norm_type=tpagb_norm_type0
     add_agb_dust_model=add_agb_dust_model0
     use_wr_spectra=use_wr_spectra0
+    use_lw_tpagb=use_lw_tpagb0
     logt_wmb_hot=logt_wmb_hot0
     smooth_lsf=smooth_lsf0
     add_xrb_emission=add_xrb_emission0
@@ -95,18 +98,19 @@ contains
     pset%frac_xrb=frac_xrb
     pset%bhbcomp=bhbcomp
 
-    has_ssp(:) = 0
-    has_ssp_age(:,:) = 0
+    has_ssp(:,:) = 0
+    has_ssp_age(:,:,:) = 0
 
   end subroutine
 
   subroutine set_csp_params(smooth_velocity0,redshift_colors0,&
                             compute_light_ages0,nebemlineinspec0,&
                             dust_type0,add_dust_emission0,add_neb_emission0,&
-                            add_neb_continuum0,cloudy_dust0,add_igm_absorption0,&
-                            zmet,sfh,wgp1,wgp2,wgp3,tau,&
-                            const,tage,fburst,tburst,dust1,dust2,dust3,&
-                            logzsol,zred,pmetals,dust_clumps,frac_nodust,&
+                            add_neb_continuum0,add_igm_absorption0,&
+                            zmet,afeindx,sfh,wgp1,wgp2,wgp3,&
+                            tau,const,tage,fburst,tburst,&
+                            dust1,dust2,dust3,&
+                            logzsol,afe,zred,pmetals,dust_clumps,frac_nodust,&
                             dust_index,dust_tesc,frac_obrun,uvb,mwr,&
                             dust1_index,sf_start,sf_trunc,sf_slope,&
                             duste_gamma,duste_umin,duste_qpah,&
@@ -120,11 +124,11 @@ contains
     integer, intent(in) :: smooth_velocity0,redshift_colors0,&
                            compute_light_ages0,nebemlineinspec0,&
                            dust_type0,add_dust_emission0,add_neb_emission0,&
-                           add_neb_continuum0,cloudy_dust0,add_igm_absorption0,&
-                           zmet,sfh,wgp1,wgp2,wgp3
+                           add_neb_continuum0,add_igm_absorption0,&
+                           zmet,afeindx,sfh,wgp1,wgp2,wgp3
     double precision, intent(in) :: tau,&
                             const,tage,fburst,tburst,dust1,dust2,dust3,&
-                            logzsol,zred,pmetals,dust_clumps,frac_nodust,&
+                            logzsol,afe,zred,pmetals,dust_clumps,frac_nodust,&
                             dust_index,dust_tesc,frac_obrun,uvb,mwr,&
                             dust1_index,sf_start,sf_trunc,sf_slope,&
                             duste_gamma,duste_umin,duste_qpah,&
@@ -139,10 +143,10 @@ contains
     add_dust_emission=add_dust_emission0
     add_neb_emission=add_neb_emission0
     add_neb_continuum=add_neb_continuum0
-    cloudy_dust=cloudy_dust0
     add_igm_absorption=add_igm_absorption0
 
     pset%zmet=zmet
+    pset%afeindx=afeindx
     pset%sfh=sfh
     pset%wgp1=wgp1
     pset%wgp2=wgp2
@@ -157,6 +161,7 @@ contains
     pset%dust2=dust2
     pset%dust3=dust3
     pset%logzsol=logzsol
+    pset%afe=afe
     pset%zred=zred
     pset%pmetals=pmetals
     pset%dust_clumps=dust_clumps
@@ -189,9 +194,11 @@ contains
     ! Loop over the metallicity grid and compute all the SSPs.
 
     implicit none
-    integer :: zi
+    integer :: zi, ai
     do zi=1,nz
-      call ssp(zi)
+      do ai=1,nafe
+        call ssp(zi, ai)
+      enddo
     enddo
 
   end subroutine
@@ -202,7 +209,8 @@ contains
     ! (this will take fucking forever...but it'll be worth it)
 
     implicit none 
-    integer :: zi, fbhbi, sbssi, delli, delti, flat_index, stat0=1, stat1=1, stat2=1, stat3=1, i
+    integer :: zi, ai, fbhbi, sbssi, delli, delti, flat_index, stat0=1, stat1=1, stat2=1, stat3=1, i
+    integer(kind=8) :: spec_cache_size
     real(SP), dimension(28) :: stat_ssp_itp, stat_ssp_itp_0
     character(100) :: spec_cache
     character(100) :: mass_cache
@@ -214,9 +222,10 @@ contains
     write(*,*) 'Initializing the 6D SSP grid'
 
     ! Allocate big-ass arrays for all the SSPs
-    allocate(spec_ssp_itp(nspec,ntfull,nz,nfbhb,nsbss,ndell,ndelt))
-    allocate(mass_ssp_itp(ntfull,nz,nfbhb,nsbss,ndell,ndelt))
-    allocate(lbol_ssp_itp(ntfull,nz,nfbhb,nsbss,ndell,ndelt))
+    ! (the [a/Fe] axis has length nafe=1 unless FSPS is compiled with AFE_FLAG=1)
+    allocate(spec_ssp_itp(nspec,ntfull,nz,nafe,nfbhb,nsbss,ndell,ndelt))
+    allocate(mass_ssp_itp(ntfull,nz,nafe,nfbhb,nsbss,ndell,ndelt))
+    allocate(lbol_ssp_itp(ntfull,nz,nafe,nfbhb,nsbss,ndell,ndelt))
     mass_ssp_itp=0.
     spec_ssp_itp=0.
     lbol_ssp_itp=0.
@@ -231,6 +240,17 @@ contains
     inquire(file=lbol_cache, exist=f3e)
     inquire(file=stat_cache, exist=f4e)
     cache_exists = f1e .and. f2e .and. f3e .and. f4e
+    ! a cache written for a different grid shape (e.g. a different nafe or nspec)
+    ! is not reusable. NB: inserting the nafe axis does not change the memory
+    ! layout when nafe=1, so caches written before the [a/Fe] axis existed
+    ! remain valid.
+    if (cache_exists) then
+      inquire(file=spec_cache, size=spec_cache_size)
+      if (spec_cache_size .ne. int(size(spec_ssp_itp),8)*int(storage_size(spec_ssp_itp)/8,8)) then
+        write(*,*) 'Cache grid shape does not match the current build; it will be recomputed.'
+        cache_exists = .false.
+      endif
+    endif
 
     ! save important information about how the isochrones should be generated based on
     ! current values of the parameters that could change the resultant SSPs:
@@ -272,13 +292,15 @@ contains
         do delli=1,ndell 
           do sbssi=1,nsbss 
             do fbhbi=1,nfbhb 
-              do zi=1,nz
-                !omfg quintuply nested for loop o.O
-                write(num,   '(I0)') flat_index 
-                write(denom, '(I0)') nz*nfbhb*nsbss*ndell*ndelt
-                write(*, '(A)', advance='no') '('//num//'/'//denom//')'//char(13)
-                call ssp_f(zi,fbhbi,sbssi,delli,delti)
-                flat_index = flat_index + 1
+              do ai=1,nafe
+                do zi=1,nz
+                  !omfg sextuply nested for loop o.O
+                  write(num,   '(I0)') flat_index 
+                  write(denom, '(I0)') nz*nafe*nfbhb*nsbss*ndell*ndelt
+                  write(*, '(A)', advance='no') '('//num//'/'//denom//')'//char(13)
+                  call ssp_f(zi,ai,fbhbi,sbssi,delli,delti)
+                  flat_index = flat_index + 1
+                enddo
               enddo
             enddo
           enddo
@@ -288,10 +310,10 @@ contains
       write(*,*) 'Done!'
 
       write(*,*) 'Saving results to cache files: '//stat_cache//', '//spec_cache//', '//mass_cache//', '//lbol_cache 
-      open(96, file=stat_cache, access='stream', form='unformatted', status='new', iostat=stat0, action='write')
-      open(97, file=spec_cache, access='stream', form='unformatted', status='new', iostat=stat1, action='write')
-      open(98, file=mass_cache, access='stream', form='unformatted', status='new', iostat=stat2, action='write')
-      open(99, file=lbol_cache, access='stream', form='unformatted', status='new', iostat=stat3, action='write')
+      open(96, file=stat_cache, access='stream', form='unformatted', status='replace', iostat=stat0, action='write')
+      open(97, file=spec_cache, access='stream', form='unformatted', status='replace', iostat=stat1, action='write')
+      open(98, file=mass_cache, access='stream', form='unformatted', status='replace', iostat=stat2, action='write')
+      open(99, file=lbol_cache, access='stream', form='unformatted', status='replace', iostat=stat3, action='write')
       if (stat0.ne.0.or.stat1.ne.0.or.stat2.ne.0.or.stat3.ne.0) then
         write(*,*) 'ssps_f error: cache files cannot be opened: '//stat_cache//', '//spec_cache//', '//mass_cache//', '//lbol_cache
         stop
@@ -354,33 +376,35 @@ contains
 
   end subroutine
 
-  subroutine ssp(zi)
+  subroutine ssp(zi,ai)
 
-    ! Compute a SSP at a single metallicity.
+    ! Compute a SSP at a single metallicity gridpoint.
 
     implicit none
-    integer, intent(in) :: zi
+    integer, intent(in) :: zi, ai
     pset%zmet = zi
-    call ssp_gen(pset, mass_ssp_zz(:,zi),lbol_ssp_zz(:,zi),&
-         spec_ssp_zz(:,:,zi))
+    pset%afeindx = ai
+    call ssp_gen(pset, mass_ssp_zz(:,zi,ai),lbol_ssp_zz(:,zi,ai),&
+         spec_ssp_zz(:,:,zi,ai))
     if (minval(pset%ssp_gen_age) .eq. 1) then
-       has_ssp(zi) = 1
+       has_ssp(zi,ai) = 1
     endif
-    has_ssp_age(zi,:) = pset%ssp_gen_age
+    has_ssp_age(zi,ai,:) = pset%ssp_gen_age
 
   end subroutine
 
-  subroutine ssp_f(zi, fbhbi, sbssi, delli, delti)
+  subroutine ssp_f(zi, ai, fbhbi, sbssi, delli, delti)
 
-    ! Compute a SSP at a single metallicity, fbhb, sbss, dell, and delt
+    ! Compute a SSP at a single metallicity, [a/Fe], fbhb, sbss, dell, and delt
 
     implicit none
-    integer, intent(in) :: zi, fbhbi, sbssi, delli, delti
-    integer  :: zmet0
+    integer, intent(in) :: zi, ai, fbhbi, sbssi, delli, delti
+    integer  :: zmet0, afeindx0
     real(SP) :: fbhb0, sbss0, dell0, delt0
 
     ! save the original values in the pset 
     zmet0 = pset%zmet 
+    afeindx0 = pset%afeindx
     fbhb0 = pset%fbhb 
     sbss0 = pset%sbss 
     dell0 = pset%dell 
@@ -388,20 +412,22 @@ contains
 
     ! set the new values
     pset%zmet = zi
+    pset%afeindx = ai
     pset%fbhb = fbhb_legend(fbhbi)
     pset%sbss = sbss_legend(sbssi)
     pset%dell = dell_legend(delli)
     pset%delt = delt_legend(delti)
 
-    call ssp_gen(pset, mass_ssp_itp(:,zi,fbhbi,sbssi,delli,delti),lbol_ssp_itp(:,zi,fbhbi,sbssi,delli,delti),&
-                 spec_ssp_itp(:,:,zi,fbhbi,sbssi,delli,delti))
+    call ssp_gen(pset, mass_ssp_itp(:,zi,ai,fbhbi,sbssi,delli,delti),lbol_ssp_itp(:,zi,ai,fbhbi,sbssi,delli,delti),&
+                 spec_ssp_itp(:,:,zi,ai,fbhbi,sbssi,delli,delti))
     if (minval(pset%ssp_gen_age) .eq. 1) then 
-      has_ssp_f(zi,fbhbi,sbssi,delli,delti) = 1
+      has_ssp_f(zi,ai,fbhbi,sbssi,delli,delti) = 1
     endif
-    has_ssp_age_f(zi,fbhbi,sbssi,delli,delti,:) = pset%ssp_gen_age 
+    has_ssp_age_f(zi,ai,fbhbi,sbssi,delli,delti,:) = pset%ssp_gen_age 
 
     ! and reset back to the original values
     pset%zmet = zmet0 
+    pset%afeindx = afeindx0
     pset%fbhb = fbhb0
     pset%sbss = sbss0
     pset%dell = dell0 
@@ -418,60 +444,70 @@ contains
     integer, intent(in) :: ns,n_age,ztype
     double precision, dimension(ns,n_age) :: spec
     double precision, dimension(n_age) :: mass,lbol
-    integer :: zlo,zmet
-    double precision :: zpos
+    integer :: zlo,zmet,alo,afeidx
+    double precision :: zpos, apos
     character(100) :: outfile
 
     if (ztype .eq. 0) then
        ! Build the SSP for one metallicity, then feed to compsp
        zmet = pset%zmet
-       if (has_ssp(zmet) .eq. 0) then
-          call ssp(zmet)
+       afeidx = pset%afeindx
+       if (has_ssp(zmet,afeidx) .eq. 0) then
+          call ssp(zmet,afeidx)
        endif
        !mass = mass_ssp_zz(:,zmet)
        !lbol = lbol_ssp_zz(:,zmet)
        !spec = spec_ssp_zz(:,:,zmet)
-       call compsp(0,1,outfile,mass_ssp_zz(:,zmet),lbol_ssp_zz(:,zmet),&
-            spec_ssp_zz(:,:,zmet),pset,ocompsp)
+       call compsp(0,1,outfile,mass_ssp_zz(:,zmet,afeidx),&
+                               lbol_ssp_zz(:,zmet,afeidx),&
+                               spec_ssp_zz(:,:,zmet,afeidx),pset,ocompsp)
     endif
 
     if (ztype .eq. 1) then
        zpos = pset%logzsol
+       apos = pset%afe
        ! Find the bracketing metallicity indices and generate ssps if
        ! necessary, then interpolate, and feed the result to compsp
        zlo = max(min(locate(log10(zlegend/zsol),zpos),nz-1),1)
+       alo = max(min(locate(afe_val,apos),nafe-1),1)
        do zmet=zlo,zlo+1
-          if (has_ssp(zmet) .eq. 0) then
-             call ssp(zmet)
-          endif
+          do afeidx=alo,alo+1
+             if ((has_ssp(zmet,afeidx) .eq. 0).and.(afeidx.le.nafe)) then
+                call ssp(zmet,afeidx)
+             endif
+          enddo
        enddo
-       call ztinterp(zpos,spec,lbol,mass)
+       call ztinterp(zpos,apos,spec,lbol,mass)
        call compsp(0,1,outfile,mass,lbol,spec,pset,ocompsp)
     endif
 
     if (ztype .eq. 2) then
        zpos = pset%logzsol
+       apos = pset%afe
        ! Build the SSPs for *every* metallicity if necessary, then
        ! comvolve with the MDF, and then feed to compsp
        do zmet=1,nz
-          if (has_ssp(zmet) .eq. 0) then
-             call ssp(zmet)
-          endif
+          do afeidx=1,nafe
+             if (has_ssp(zmet,afeidx) .eq. 0) then
+                call ssp(zmet,afeidx)
+             endif
+          enddo
        enddo
-       call ztinterp(zpos,spec,lbol,mass,zpow=pset%pmetals)
+       call ztinterp(zpos,apos,spec,lbol,mass,zpow=pset%pmetals)
        call compsp(0,1,outfile,mass,lbol,spec,pset,ocompsp)
     endif
 
     if (ztype .eq. 3) then
        ! Build the SSPs for *every* metallicity and feed all of them to compsp
        ! for z-dependent tabular
+       afeidx = pset%afeindx
        do zmet=1,nz
-          if (has_ssp(zmet) .eq. 0) then
-             call ssp(zmet)
+          if (has_ssp(zmet,afeidx) .eq. 0) then
+             call ssp(zmet,afeidx)
           endif
        enddo
-       call compsp(0,nz,outfile,mass_ssp_zz,lbol_ssp_zz,&
-            spec_ssp_zz,pset,ocompsp)
+       call compsp(0,nz,outfile,mass_ssp_zz(:,:,afeidx),lbol_ssp_zz(:,:,afeidx),&
+            spec_ssp_zz(:,:,:,afeidx),pset,ocompsp)
     endif
 
 
@@ -488,11 +524,12 @@ contains
     double precision, dimension(n_age) :: mass,lbol
     double precision, dimension(ns,n_age,nz) :: spec_zz
     double precision, dimension(n_age,nz) :: mass_zz,lbol_zz
-    integer :: zlo,zmet,zi,fbhblo,fbhbi,sbsslo,sbssi,delllo,delli,deltlo,delti,flat_index
-    double precision :: zpos, fbhbpos, sbsspos, dellpos, deltpos
+    integer :: zlo,zmet,zi,alo,ahi,ai,fbhblo,fbhbi,sbsslo,sbssi,delllo,delli,deltlo,delti,flat_index
+    double precision :: zpos, apos, fbhbpos, sbsspos, dellpos, deltpos
     character(100) :: outfile
 
     zpos = pset%logzsol
+    apos = pset%afe
     fbhbpos = pset%fbhb 
     sbsspos = pset%sbss 
     dellpos = pset%dell 
@@ -506,15 +543,27 @@ contains
     delllo = max(min(locate(dell_legend,dellpos),  ndell-1),1)
     deltlo = max(min(locate(delt_legend,deltpos),  ndelt-1),1)
 
+    ! [a/Fe] gridpoints needed: bracketing apos for ztype=1 (interpolated, as in
+    ! compute_zdep, only if nafe > 1); the pset%afeindx gridpoint for ztype=0,3
+    if (ztype .eq. 1) then
+      alo = max(min(locate(afe_val,apos),nafe-1),1)
+      ahi = min(alo+1,nafe)
+    else
+      alo = pset%afeindx
+      ahi = pset%afeindx
+    endif
+
     ! Calculate SSPs if they aren't already cached
     do zi=zlo,zlo+1
-      do fbhbi=fbhblo,fbhblo+1
-        do sbssi=sbsslo,sbsslo+1
-          do delli=delllo,delllo+1
-            do delti=deltlo,deltlo+1
-              if (has_ssp_f(zi,fbhbi,sbssi,delli,delti) .eq. 0) then
-                  call ssp_f(zi,fbhbi,sbssi,delli,delti)
-              endif
+      do ai=alo,ahi
+        do fbhbi=fbhblo,fbhblo+1
+          do sbssi=sbsslo,sbsslo+1
+            do delli=delllo,delllo+1
+              do delti=deltlo,deltlo+1
+                if (has_ssp_f(zi,ai,fbhbi,sbssi,delli,delti) .eq. 0) then
+                    call ssp_f(zi,ai,fbhbi,sbssi,delli,delti)
+                endif
+              enddo
             enddo
           enddo
         enddo
@@ -524,17 +573,17 @@ contains
     ! Interpolate and compute the CSP
     if (ztype .eq. 0) then 
       zmet = pset%zmet
-      call zfinterp2d(fbhbpos,sbsspos,dellpos,deltpos,spec_zz,lbol_zz,mass_zz)
+      call zfinterp2d(pset%afeindx,fbhbpos,sbsspos,dellpos,deltpos,spec_zz,lbol_zz,mass_zz)
       call compsp(0,1,outfile,mass_zz(:,zmet),lbol_zz(:,zmet),spec_zz(:,:,zmet),pset,ocompsp)
     end if
 
     if (ztype .eq. 1) then
-      call zfinterp(zpos,fbhbpos,sbsspos,dellpos,deltpos,spec,lbol,mass)
+      call zfinterp(zpos,apos,fbhbpos,sbsspos,dellpos,deltpos,spec,lbol,mass)
       call compsp(0,1,outfile,mass,lbol,spec,pset,ocompsp)
     end if
 
     if (ztype .eq. 3) then
-      call zfinterp2d(fbhbpos,sbsspos,dellpos,deltpos,spec_zz,lbol_zz,mass_zz)
+      call zfinterp2d(pset%afeindx,fbhbpos,sbsspos,dellpos,deltpos,spec_zz,lbol_zz,mass_zz)
       call compsp(0,nz,outfile,mass_zz,lbol_zz,spec_zz,pset,ocompsp)
     end if
 
@@ -572,45 +621,46 @@ contains
 
   end subroutine
 
-  subroutine interp_ssp(ns,zpos,tpos,spec,mass,lbol)
+!  subroutine interp_ssp(ns,zpos,apos,tpos,spec,mass,lbol)
 
     ! Return the SSPs interpolated to the target metallicity
-    !(zpos) and target age (tpos)
+    !(zpos and apos) and target age (tpos)
 
-    implicit none
+!    implicit none
 
-    integer, intent(in) :: ns
-    double precision, intent(in) :: zpos
-    double precision, intent(in) :: tpos
+!    integer, intent(in) :: ns
+!    double precision, intent(in) :: zpos,apos
+!    double precision, intent(in) :: tpos
 
-    double precision, dimension(ns,1), intent(inout) :: spec
-    double precision, dimension(1), intent(inout) :: mass,lbol
+!    double precision, dimension(ns,1), intent(inout) :: spec
+!    double precision, dimension(1), intent(inout) :: mass,lbol
 
-    double precision, dimension(nt) :: time
+!    double precision, dimension(nt) :: time
 
-    integer :: zlo,zmet,tlo
+!    integer :: zlo,zmet,tlo
 
-    zlo = max(min(locate(log10(zlegend/0.0190),zpos),nz-1),1)
-    time = timestep_isoc(zlo,:)
-    tlo = max(min(locate(time,tpos),nt-1),1)
+!    zlo = max(min(locate(log10(zlegend/0.0190),zpos),nz-1),1)
+!    time = timestep_isoc(zlo,:)
+!    tlo = max(min(locate(time,tpos),nt-1),1)
 
-    do zmet=zlo,zlo+1
-       if ((has_ssp_age(zmet,tlo) .eq. 0) .or. (has_ssp_age(zmet,tlo+1) .eq. 0)) then
-          pset%ssp_gen_age = 0
-          pset%ssp_gen_age(tlo:tlo+1) = 1
-          call ssp(zmet)
-          pset%ssp_gen_age = 1
-       endif
-    enddo
+!    do zmet=zlo,zlo+1
+!       if ((has_ssp_age(zmet,tlo) .eq. 0) .or. (has_ssp_age(zmet,tlo+1) .eq. 0)) then
+!          pset%ssp_gen_age = 0
+!          pset%ssp_gen_age(tlo:tlo+1) = 1
+!          call ssp(zmet)
+!          pset%ssp_gen_age = 1
+!       endif
+!    enddo
 
-    call ztinterp(zpos,spec,lbol,mass,tpos=tpos)
+!   call ztinterp(zpos,apos,spec,lbol,mass,tpos=tpos)
 
-    end subroutine
+!    end subroutine
 
-    subroutine interp_ssp_f(ns,zpos,tpos,fbhbpos,sbsspos,dellpos,deltpos,spec,mass,lbol)
+    subroutine interp_ssp_f(ns,zpos,apos,tpos,fbhbpos,sbsspos,dellpos,deltpos,spec,mass,lbol)
 
     ! Return the SSPs interpolated to the target 
     ! metallicity (zpos),
+    ! [a/Fe] (apos; only interpolated if nafe > 1),
     ! age (tpos),
     ! fbhb (fbhbpos),
     ! sbss (sbsspos),
@@ -620,43 +670,47 @@ contains
     implicit none
 
     integer, intent(in) :: ns
-    double precision, intent(in) :: zpos, tpos, fbhbpos, sbsspos, dellpos, deltpos
+    double precision, intent(in) :: zpos, apos, tpos, fbhbpos, sbsspos, dellpos, deltpos
 
     double precision, dimension(ns,1), intent(inout) :: spec
     double precision, dimension(1), intent(inout) :: mass,lbol
 
     double precision, dimension(nt) :: time
 
-    integer :: tlo,zlo,zi,fbhblo,fbhbi,sbsslo,sbssi,delllo,delli,deltlo,delti,flat_index
+    integer :: tlo,zlo,zi,alo,ahi,ai,fbhblo,fbhbi,sbsslo,sbssi,delllo,delli,deltlo,delti,flat_index
 
+    zlo    = max(min(locate(log10(zlegend/zsol),zpos),nz-1),1)
+    time = timestep_isoc(zlo,pset%afeindx,:)
     tlo = max(min(locate(time,tpos),nt-1),1)
-    time = timestep_isoc(zlo,:)
 
-    zlo    = max(min(locate(log10(zlegend/0.0190),zpos),nz-1),1)
     fbhblo = max(min(locate(fbhb_legend,fbhbpos),    nfbhb-1),1) 
     sbsslo = max(min(locate(sbss_legend,sbsspos),    nsbss-1),1)
     delllo = max(min(locate(dell_legend,dellpos),    ndell-1),1)
     deltlo = max(min(locate(delt_legend,deltpos),    ndelt-1),1) 
+    alo    = max(min(locate(afe_val,apos),nafe-1),1)
+    ahi    = min(alo+1,nafe)
 
     do zi=zlo,zlo+1
-      do fbhbi=fbhblo,fbhblo+1
-        do sbssi=sbsslo,sbsslo+1
-          do delli=delllo,delllo+1
-            do delti=deltlo,deltlo+1
-              if ((has_ssp_age_f(zi,fbhbi,sbssi,delli,delti,tlo) .eq. 0) .or. &
-                  (has_ssp_age_f(zi,fbhbi,sbssi,delli,delti,tlo+1) .eq. 0)) then
-                  pset%ssp_gen_age = 0
-                  pset%ssp_gen_age(tlo:tlo+1) = 1
-                  call ssp_f(zi,fbhbi,sbssi,delli,delti)
-                  pset%ssp_gen_age = 1
-              endif
+      do ai=alo,ahi
+        do fbhbi=fbhblo,fbhblo+1
+          do sbssi=sbsslo,sbsslo+1
+            do delli=delllo,delllo+1
+              do delti=deltlo,deltlo+1
+                if ((has_ssp_age_f(zi,ai,fbhbi,sbssi,delli,delti,tlo) .eq. 0) .or. &
+                    (has_ssp_age_f(zi,ai,fbhbi,sbssi,delli,delti,tlo+1) .eq. 0)) then
+                    pset%ssp_gen_age = 0
+                    pset%ssp_gen_age(tlo:tlo+1) = 1
+                    call ssp_f(zi,ai,fbhbi,sbssi,delli,delti)
+                    pset%ssp_gen_age = 1
+                endif
+              enddo
             enddo
           enddo
         enddo
       enddo
     enddo
 
-    call zfinterp(zpos,fbhbpos,sbsspos,dellpos,deltpos,spec,lbol,mass,tpos=tpos)
+    call zfinterp(zpos,apos,fbhbpos,sbsspos,dellpos,deltpos,spec,lbol,mass,tpos=tpos)
 
     end subroutine
 
@@ -711,48 +765,52 @@ contains
 
   end subroutine
 
+  subroutine get_ssp_spec(ns,n_age,n_z,n_afe,ssp_spec_out,ssp_mass_out,ssp_lbol_out)
 
-  subroutine get_ssp_spec(ns,n_age,n_z,ssp_spec_out,ssp_mass_out,ssp_lbol_out)
+    ! Return the contents of the ssp spectral array,
+    ! regenerating the ssps if necessary
+
+   implicit none
+   integer, intent(in) :: ns,n_age,n_z,n_afe
+   integer :: zi, ai
+   double precision, dimension(ns,n_age,n_z,n_afe), intent(inout) :: ssp_spec_out
+   double precision, dimension(n_age,n_z,n_afe), intent(inout) :: ssp_mass_out, ssp_lbol_out
+
+   do zi=1,nz
+      do ai=1,nafe
+        if (has_ssp(zi, ai) .eq. 0) then
+            call ssp(zi, ai)
+        endif
+      enddo
+   enddo
+
+   ssp_spec_out = spec_ssp_zz
+   ssp_mass_out = mass_ssp_zz
+   ssp_lbol_out = lbol_ssp_zz
+
+ end subroutine
+
+  subroutine get_ssp_spec_f(ns,n_age,n_z,n_afe,n_fbhb,n_sbss,n_dell,n_delt,ssp_spec_out,ssp_mass_out,ssp_lbol_out)
 
     ! Return the contents of the ssp spectral array,
     ! regenerating the ssps if necessary
 
     implicit none
-    integer, intent(in) :: ns,n_age,n_z
-    integer :: zi
-    double precision, dimension(ns,n_age,n_z), intent(inout) :: ssp_spec_out
-    double precision, dimension(n_age,n_z), intent(inout) :: ssp_mass_out, ssp_lbol_out
-    do zi=1,nz
-       if (has_ssp(zi) .eq. 0) then
-          call ssp(zi)
-       endif
-    enddo
-
-    ssp_spec_out = spec_ssp_zz
-    ssp_mass_out = mass_ssp_zz
-    ssp_lbol_out = lbol_ssp_zz
-
-  end subroutine
-
-  subroutine get_ssp_spec_f(ns,n_age,n_z,n_fbhb,n_sbss,n_dell,n_delt,ssp_spec_out,ssp_mass_out,ssp_lbol_out)
-
-    ! Return the contents of the ssp spectral array,
-    ! regenerating the ssps if necessary
-
-    implicit none
-    integer, intent(in) :: ns, n_age, n_z, n_fbhb, n_sbss, n_dell, n_delt
-    integer :: zi, fbhbi, sbssi, delli, delti
-    double precision, dimension(ns,n_age,n_z,n_fbhb,n_sbss,n_dell,n_delt), intent(inout) :: ssp_spec_out
-    double precision, dimension(n_age,n_z,n_fbhb,n_sbss,n_dell,n_delt), intent(inout)    :: ssp_mass_out, ssp_lbol_out
+    integer, intent(in) :: ns, n_age, n_z, n_afe, n_fbhb, n_sbss, n_dell, n_delt
+    integer :: zi, ai, fbhbi, sbssi, delli, delti
+    double precision, dimension(ns,n_age,n_z,n_afe,n_fbhb,n_sbss,n_dell,n_delt), intent(inout) :: ssp_spec_out
+    double precision, dimension(n_age,n_z,n_afe,n_fbhb,n_sbss,n_dell,n_delt), intent(inout)    :: ssp_mass_out, ssp_lbol_out
 
     do delti=1,ndelt
       do delli=1,ndell
         do sbssi=1,nsbss
           do fbhbi=1,nfbhb
-            do zi=1,nz
-              if (has_ssp_f(zi,fbhbi,sbssi,delli,delti) .eq. 0) then
-                  call ssp_f(zi,fbhbi,sbssi,delli,delti)
-              endif
+            do ai=1,nafe
+              do zi=1,nz
+                if (has_ssp_f(zi,ai,fbhbi,sbssi,delli,delti) .eq. 0) then
+                    call ssp_f(zi,ai,fbhbi,sbssi,delli,delti)
+                endif
+              enddo
             enddo
           enddo
         enddo
@@ -793,12 +851,13 @@ contains
 
   end subroutine
 
-  subroutine get_setup_vars(cvms, vta_flag)
+  subroutine get_setup_vars(cvms, vta_flag, cd_flag)
 
     implicit none
-    integer, intent(out) :: cvms, vta_flag
+    integer, intent(out) :: cvms, vta_flag, cd_flag
     cvms = compute_vega_mags
     vta_flag = vactoair_flag
+    cd_flag = cloudy_dust
 
   end subroutine
 
@@ -827,6 +886,16 @@ contains
     implicit none
     double precision, intent(out) :: z_sol
     z_sol = zsol
+
+  end subroutine
+
+  subroutine get_nafe(n_afe)
+
+    ! get the number of afe grid points
+
+    implicit none
+    integer, intent(out) :: n_afe
+    n_afe = nafe
 
   end subroutine
 
@@ -953,7 +1022,7 @@ contains
     implicit none
 
     character(4), intent(out) :: isocname
-    character(5), intent(out) :: specname
+    character(7), intent(out) :: specname
     character(6), intent(out) :: dustname
     isocname = isoc_type
     specname = spec_type
@@ -979,7 +1048,7 @@ contains
     ! Get the number of masses included in a specific isochrone.
     integer, intent(in) :: zz,tt
     integer, intent(out) :: nmass
-    nmass = nmass_isoc(zz,tt)
+    nmass = nmass_isoc(zz,1,tt)
 
   end subroutine
 
