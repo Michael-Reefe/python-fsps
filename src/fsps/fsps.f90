@@ -556,10 +556,10 @@ contains
     ! Calculate SSPs if they aren't already cached
     do zi=zlo,zlo+1
       do ai=alo,ahi
-        do fbhbi=fbhblo,fbhblo+1
-          do sbssi=sbsslo,sbsslo+1
-            do delli=delllo,delllo+1
-              do delti=deltlo,deltlo+1
+        do fbhbi=fbhblo,min(fbhblo+1,nfbhb)
+          do sbssi=sbsslo,min(sbsslo+1,nsbss)
+            do delli=delllo,min(delllo+1,ndell)
+              do delti=deltlo,min(deltlo+1,ndelt)
                 if (has_ssp_f(zi,ai,fbhbi,sbssi,delli,delti) .eq. 0) then
                     call ssp_f(zi,ai,fbhbi,sbssi,delli,delti)
                 endif
@@ -692,10 +692,10 @@ contains
 
     do zi=zlo,zlo+1
       do ai=alo,ahi
-        do fbhbi=fbhblo,fbhblo+1
-          do sbssi=sbsslo,sbsslo+1
-            do delli=delllo,delllo+1
-              do delti=deltlo,deltlo+1
+        do fbhbi=fbhblo,min(fbhblo+1,nfbhb)
+          do sbssi=sbsslo,min(sbsslo+1,nsbss)
+            do delli=delllo,min(delllo+1,ndell)
+              do delti=deltlo,min(deltlo+1,ndelt)
                 if ((has_ssp_age_f(zi,ai,fbhbi,sbssi,delli,delti,tlo) .eq. 0) .or. &
                     (has_ssp_age_f(zi,ai,fbhbi,sbssi,delli,delti,tlo+1) .eq. 0)) then
                     pset%ssp_gen_age = 0
@@ -886,6 +886,20 @@ contains
     implicit none
     double precision, intent(out) :: z_sol
     z_sol = zsol
+
+  end subroutine
+
+  subroutine get_afe_sol_indx(afe_sol)
+
+    ! get the index of [a/Fe]=0 on the isochrone [a/Fe] grid
+
+    implicit none
+    integer, intent(out) :: afe_sol
+    if (nafe .eq. 1) then
+      afe_sol = 1
+    else
+      afe_sol = minloc(abs(afe_val(1:nafe)), 1)
+    endif
 
   end subroutine
 

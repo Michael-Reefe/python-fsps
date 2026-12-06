@@ -179,7 +179,7 @@ class StellarPopulation(object):
         before linear interpolation (in :math:`\log Z`) to the requested
         metallicity. Only used if ``zcontinuous = 2``.
 
-    :param afeindx: (default: 1)
+    :param afeindx: (default: the [a/Fe]=0 gridpoint, i.e. 1 if nafe=1, 2 with AFE_FLAG=1)
         The alpha enhancement specified as integer ranging from 1 to nafe. If
         ``zcontinuous > 0`` then this parameter is ignored. Only takes effect if
         (python-)FSPS was compiled with AFE_FLAG=1 and uses the MIST isochrones
@@ -473,6 +473,9 @@ class StellarPopulation(object):
         isoc_mod_itp=False,
         **kwargs,
     ):
+        # remember whether the user chose afeindx (otherwise default to [a/Fe]=0, below)
+        _afeindx_given = "afeindx" in kwargs
+
         # Set up the parameters to their default values.
         self.params = ParameterSet(
             add_agb_dust_model=True,
@@ -575,6 +578,10 @@ class StellarPopulation(object):
             assert compute_vega_mags == bool(cvms)
             assert vactoair_flag == bool(vtaflag)
             assert cloudy_dust == bool(cd_flag)
+        # With AFE_FLAG=1 the [a/Fe] grid is (-0.2, 0, 0.2, 0.4, 0.6), so index 1 is
+        # [a/Fe]=-0.2; default to the [a/Fe]=0 gridpoint unless afeindx was given.
+        if not _afeindx_given:
+            self.params["afeindx"] = int(driver.get_afe_sol_indx())
         self._zcontinuous = zcontinuous
         self._isoc_mod_itp = isoc_mod_itp
         # Caching.
