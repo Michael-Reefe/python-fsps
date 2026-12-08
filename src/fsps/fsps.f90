@@ -25,6 +25,18 @@ module driver
   !f2py intent(hide) has_ssp_age_f
   integer, dimension(nz,nafe,nfbhb,nsbss,ndell,ndelt,nt) :: has_ssp_age_f=0
 
+  ! SSP group cache (see SSPCACHE in sps_vars): pending regeneration level per
+  ! metallicity and [a/Fe] -- 1 recombine the cached groups (fbhb, sbss, redgb, agb,
+  ! pagb, ...), 2 recompute the AGB groups (delt, dell, agb_dust), 3 everything
+  !f2py intent(hide) ssp_pend
+  integer, dimension(nz,nafe) :: ssp_pend=3
+  !f2py intent(hide) prev_ssp_i
+  integer, dimension(8) :: prev_ssp_i=-999
+  !f2py intent(hide) prev_ssp_d
+  double precision, dimension(21) :: prev_ssp_d=-999.d0
+  !f2py intent(hide) ssp_params_set
+  integer :: ssp_params_set=0
+
 contains
 
   subroutine setup(compute_vega_mags0, vactoair_flag0, cloudy_dust0)
@@ -34,6 +46,7 @@ contains
     implicit none
 
     integer, intent(in) :: compute_vega_mags0, vactoair_flag0, cloudy_dust0
+    integer :: i
 
 
     compute_vega_mags = compute_vega_mags0
@@ -42,6 +55,12 @@ contains
 
     call sps_setup(-1)
     is_setup = 1
+
+    ! CSP output spectra on the (runtime) output wavelength grid
+    do i=1,ntfull
+       if (.not.allocated(ocompsp(i)%spec)) allocate(ocompsp(i)%spec(nspec))
+       ocompsp(i)%spec = 0.
+    enddo
 
     ! We will only compute mags when asked for through get_mags.
     pset%mag_compute=0
@@ -67,6 +86,29 @@ contains
                                     delt,sbss,fbhb,pagb,agb_dust,&
                                     redgb,agb,masscut,fcstar,evtype,&
                                     logt_wmb_hot0,frac_xrb,bhbcomp
+    integer, dimension(8) :: cur_i
+    double precision, dimension(21) :: cur_d
+    ! regeneration level each parameter requires when it changes (see ssp_pend)
+    integer, dimension(8), parameter :: lev_i = (/3,1,3,2,3,2,1,1/)
+    integer, dimension(21), parameter :: lev_d = (/3,3,3,3,3,3,3,2,2,1,1,1,2,1,1,3,3,3,3,1,3/)
+    integer :: lev, k
+
+    cur_i = (/imf_type0,add_stellar_remnants0,tpagb_norm_type0,add_agb_dust_model0,&
+              use_wr_spectra0,use_lw_tpagb0,add_xrb_emission0,smooth_lsf0/)
+    cur_d = (/imf_upper_limit0,imf_lower_limit0,imf1,imf2,imf3,vdmc,mdave,dell,&
+              delt,sbss,fbhb,pagb,agb_dust,redgb,agb,masscut,fcstar,evtype,&
+              logt_wmb_hot0,frac_xrb,bhbcomp/)
+    lev = 0
+    if (ssp_params_set .eq. 0) lev = 3
+    do k=1,8
+       if (cur_i(k) .ne. prev_ssp_i(k)) lev = max(lev,lev_i(k))
+    enddo
+    do k=1,21
+       if (cur_d(k) .ne. prev_ssp_d(k)) lev = max(lev,lev_d(k))
+    enddo
+    prev_ssp_i = cur_i
+    prev_ssp_d = cur_d
+    ssp_params_set = 1
 
     imf_type=imf_type0
     imf_upper_limit=imf_upper_limit0
@@ -98,8 +140,11 @@ contains
     pset%frac_xrb=frac_xrb
     pset%bhbcomp=bhbcomp
 
-    has_ssp(:,:) = 0
-    has_ssp_age(:,:,:) = 0
+    if (lev .gt. 0) then
+       ssp_pend = max(ssp_pend,lev)
+       has_ssp(:,:) = 0
+       has_ssp_age(:,:,:) = 0
+    endif
 
   end subroutine
 
@@ -384,10 +429,16 @@ contains
     integer, intent(in) :: zi, ai
     pset%zmet = zi
     pset%afeindx = ai
+    ! use the SSP group cache: only the groups affected by the parameters changed
+    ! since this metallicity was last computed are rebuilt
+    ssp_cache_on = 1
+    ssp_regen_level = ssp_pend(zi,ai)
     call ssp_gen(pset, mass_ssp_zz(:,zi,ai),lbol_ssp_zz(:,zi,ai),&
          spec_ssp_zz(:,:,zi,ai))
+    ssp_cache_on = 0
     if (minval(pset%ssp_gen_age) .eq. 1) then
        has_ssp(zi,ai) = 1
+       ssp_pend(zi,ai) = 0
     endif
     has_ssp_age(zi,ai,:) = pset%ssp_gen_age
 
@@ -445,7 +496,10 @@ contains
     double precision, dimension(ns,n_age) :: spec
     double precision, dimension(n_age) :: mass,lbol
     integer :: zlo,zmet,alo,afeidx
-    double precision :: zpos, apos
+    double precision :: zpos, apos, da
+    logical, dimension(nz) :: zneed
+    integer :: j, k
+    double precision :: zbin, dzb
     character(100) :: outfile
 
     if (ztype .eq. 0) then
@@ -470,9 +524,20 @@ contains
        ! necessary, then interpolate, and feed the result to compsp
        zlo = max(min(locate(log10(zlegend/zsol),zpos),nz-1),1)
        alo = max(min(locate(afe_val,apos),nafe-1),1)
+       ! [a/Fe] weight as in ztinterp; an [a/Fe] grid point with zero weight (e.g. afe=0
+       ! exactly on the grid) is not computed -- this halves the cost of zcontinuous=1
+       ! when nafe>1 (MIST with AFE_FLAG)
+       da = 0.d0
+       if (nafe .gt. 1) then
+          da = (apos-afe_val(alo)) / (afe_val(alo+1)-afe_val(alo))
+          da = max(min(da,1.d0),0.d0)
+       endif
        do zmet=zlo,zlo+1
           do afeidx=alo,alo+1
-             if ((has_ssp(zmet,afeidx) .eq. 0).and.(afeidx.le.nafe)) then
+             if (afeidx .gt. nafe) cycle
+             if (afeidx .eq. alo+1 .and. da .le. 0.d0) cycle
+             if (afeidx .eq. alo .and. da .ge. 1.d0) cycle
+             if (has_ssp(zmet,afeidx) .eq. 0) then
                 call ssp(zmet,afeidx)
              endif
           enddo
@@ -501,8 +566,28 @@ contains
        ! Build the SSPs for *every* metallicity and feed all of them to compsp
        ! for z-dependent tabular
        afeidx = pset%afeindx
+       ! only the metallicities to which the tabular SFH assigns weight are built
+       ! (as in csp_gen: each bin at the mean of its edge Z, split between the two
+       ! bracketing grid metallicities); the others get zero weight in compsp
+       if (ntabsfh .lt. 2) then
+          zneed = .true.
+       else
+          zneed = .false.
+          do j=1,ntabsfh-1
+             zbin = (sfh_tab(3,j) + sfh_tab(3,j+1)) / 2
+             if (zbin .le. 0.d0) then
+                zneed = .true.
+                exit
+             endif
+             k = max(min(locate(zlegend, real(zbin,SP)), nz-1), 1)
+             dzb = (log10(zbin) - log10(zlegend(k))) / (log10(zlegend(k+1)) - log10(zlegend(k)))
+             dzb = max(min(dzb, 1.d0), -1.d0)
+             if (1.d0-dzb .ne. 0.d0) zneed(k) = .true.
+             if (dzb .ne. 0.d0) zneed(k+1) = .true.
+          enddo
+       endif
        do zmet=1,nz
-          if (has_ssp(zmet,afeidx) .eq. 0) then
+          if (zneed(zmet) .and. has_ssp(zmet,afeidx) .eq. 0) then
              call ssp(zmet,afeidx)
           endif
        enddo
@@ -820,6 +905,28 @@ contains
     ssp_spec_out = spec_ssp_itp
     ssp_mass_out = mass_ssp_itp
     ssp_lbol_out = lbol_ssp_itp
+
+  end subroutine
+
+  subroutine set_wave_grid(nl, lam)
+
+    ! Set the output wavelength grid (Angstrom, ascending) before setup: every
+    ! spectral library is then rebinned onto it at setup (flux-conserving), and all
+    ! spectra are computed on it. Without this the primary library's own grid is used.
+
+    implicit none
+    integer, intent(in) :: nl
+    double precision, dimension(nl), intent(in) :: lam
+
+    if (is_setup .eq. 1) then
+       write(*,*) 'SET_WAVE_GRID ERROR: the wavelength grid must be set before setup'
+       stop
+    endif
+    if (allocated(user_lambda)) deallocate(user_lambda)
+    allocate(user_lambda(nl))
+    user_lambda = lam
+    use_user_grid = 1
+    nspec = nl
 
   end subroutine
 

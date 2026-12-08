@@ -41,6 +41,16 @@ class StellarPopulation(object):
         Switch to include dust in the Cloudy tables. Can only be changed during
         initialization.
 
+    :param wavelengths: (default: None)
+        Output wavelength grid (vacuum Angstrom, strictly increasing). At setup
+        every spectral library (stars, hot stars, AGB, post-AGB, WR, dust
+        emission, X-ray binaries) is rebinned onto it, flux-conserving, and all
+        spectra are then computed on it; ``None`` uses the primary library's
+        own grid. FSPS is set up once per process, so the grid is fixed by the
+        first ``StellarPopulation`` created; later ones must pass the same grid
+        (or ``None``). Resolution information (``sigma_smooth``, nebular line
+        widths) accounts for the binning.
+
     :param zcontinuous: (default: 0)
         Flag specifying how interpolation in metallicity of the simple stellar
         populations (SSPs) is performed before computing composite stellar
@@ -471,6 +481,7 @@ class StellarPopulation(object):
         zcontinuous=0,
         cloudy_dust=False,
         isoc_mod_itp=False,
+        wavelengths=None,
         **kwargs,
     ):
         # remember whether the user chose afeindx (otherwise default to [a/Fe]=0, below)
@@ -571,9 +582,21 @@ class StellarPopulation(object):
 
         # Before the first time we interact with the FSPS driver, we need to
         # run the ``setup`` method.
+        if wavelengths is not None:
+            wavelengths = np.asarray(wavelengths, dtype=float)
+            if wavelengths.ndim != 1 or len(wavelengths) < 2 or np.any(np.diff(wavelengths) <= 0):
+                raise ValueError("wavelengths must be a 1-D, strictly increasing array (Angstrom)")
         if not driver.is_setup:
+            if wavelengths is not None:
+                driver.set_wave_grid(wavelengths)
             driver.setup(compute_vega_mags, vactoair_flag, cloudy_dust)
         else:
+            if wavelengths is not None and not vactoair_flag:
+                current = driver.get_lambda(driver.get_nspec())
+                if len(current) != len(wavelengths) or not np.allclose(current, wavelengths, rtol=1e-10, atol=0):
+                    raise ValueError(
+                        "FSPS is already set up with a different wavelength grid; the output "
+                        "grid is fixed by the first StellarPopulation created in a process")
             cvms, vtaflag, cd_flag = driver.get_setup_vars()
             assert compute_vega_mags == bool(cvms)
             assert vactoair_flag == bool(vtaflag)
@@ -610,7 +633,7 @@ class StellarPopulation(object):
 
     def _compute_csp(self):
         self._update_params()
-        assert self._zcontinuous < 2, "Cannot use MDF with afe enhancement"
+        assert self._zcontinuous != 2, "Cannot use MDF with afe enhancement"
 
         NSPEC = driver.get_nspec()
         NTFULL = driver.get_ntfull()
